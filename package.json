@@ -1,0 +1,1 @@
+{"name":"model-comparison-studio","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs","start":"python -m http.server 4192 --bind 127.0.0.1"}}

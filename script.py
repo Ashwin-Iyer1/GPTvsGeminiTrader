@@ -1,11 +1,8 @@
 
-from alpaca.trading.client import TradingClient
-from alpaca.trading.requests import MarketOrderRequest
-from alpaca.trading.enums import OrderSide, TimeInForce
-import requests
 import chatGPT
 import Gemini
-import smtplib
+from lazy_clients import TradingClientProxy, NotificationProxy
+from selection import parse_symbols
 import os
 from datetime import datetime
 from stockdata import insert_total_values_into_value_table, QueryStock
@@ -15,9 +12,7 @@ Alpaca_SECRET_KEY = os.getenv("Alpaca_SECRET_KEY")
 EMAIL = os.getenv("Email")
 PASSWORD = os.getenv("EmailPass")
 auth = (EMAIL, PASSWORD)
-server = smtplib.SMTP("smtp.gmail.com", 587)
-server.starttls()
-server.login(auth[0], auth[1])
+server = NotificationProxy()
 
 
 headers = {
@@ -25,7 +20,7 @@ headers = {
     "APCA-API-SECRET-KEY": Alpaca_SECRET_KEY
 }
 
-trading_client = TradingClient(Alpaca_API_KEY, Alpaca_SECRET_KEY, paper=True)
+trading_client = TradingClientProxy()
 
 def initAcc():
     global account
@@ -43,6 +38,8 @@ def margin():
 
 
 def sellAsset(symbol, qty):
+    from alpaca.trading.requests import MarketOrderRequest
+    from alpaca.trading.enums import OrderSide, TimeInForce
     market_sell_data = MarketOrderRequest(
                         symbol=symbol,
                         qty=qty,
@@ -52,6 +49,8 @@ def sellAsset(symbol, qty):
     submit(market_sell_data)
 
 def buyAsset(symbol, qty):
+    from alpaca.trading.requests import MarketOrderRequest
+    from alpaca.trading.enums import OrderSide, TimeInForce
     market_order_data = MarketOrderRequest(
                         symbol=symbol,
                         qty=qty,
@@ -62,8 +61,10 @@ def buyAsset(symbol, qty):
     submit(market_order_data)
 
 def getStockPrice(symbol):
+    import requests
     url = f'https://data.alpaca.markets/v2/stocks/{symbol}/trades/latest'
-    response = requests.get(url, headers=headers)
+    response = requests.get(url, headers=headers, timeout=20)
+    response.raise_for_status()
     return response.json()['trade']['p']
 
 
@@ -81,6 +82,9 @@ def TableValue():
     
 
 def buy_multiple_eql_amts(stocks, amt, Platform):
+    stocks = parse_symbols(",".join(stocks))
+    if not isinstance(amt, (int, float)) or amt <= 0:
+        raise ValueError("Positive allocation required")
     listofbuys = []
     listofPrices = []
     counter = 0
@@ -90,13 +94,12 @@ def buy_multiple_eql_amts(stocks, amt, Platform):
         stockPrices.append(stockprice)
         listofPrices.append(float(amt) / stockprice)
     print(listofPrices)
-    for stock in stocks:
+    for counter, stock in enumerate(stocks):
         try:
             buyAsset(stock, round(listofPrices[counter], 1))
             QueryStock(stock, round(listofPrices[counter], 1), float(amt), Platform)
             #print only up to 1 decimal place for amt / stockprice
             listofbuys.append(f'{listofPrices[counter]:.2f} shares of {stock} at {stockPrices[counter]}')
-            counter += 1
         except Exception as e:
             if "asset not found" in str(e) or "is not active" in str(e):
                 print(f"Skipping {stock} due to error: {e}")
@@ -109,34 +112,8 @@ def buy_multiple_eql_amts(stocks, amt, Platform):
     return listofbuys
 
 def main():
-    i = 0
-    while i < 15:
-        try:
-            Gemini_content = Gemini.main()
-            print(Gemini_content)
-            numstocks = len(Gemini_content)
-            buys = buy_multiple_eql_amts(Gemini_content, 1200/numstocks, 'gemini')
-            if buys:
-                break
-        except Exception as e:
-            print(f"Gemini Error occurred: {e}")
-        i += 1
-
-
-    i = 0
-    while i < 15:
-        try:
-            OpenAI_content = chatGPT.main()
-            print(OpenAI_content)
-            numstocks = len(OpenAI_content)
-            buys = buy_multiple_eql_amts(OpenAI_content, 1200/numstocks, 'openai')
-            if buys:
-                break
-        except Exception as e:
-            print(f"OpenAI Error occurred: {e}")
-        i += 1
-
-
-
-
-
+    # Never repeat an entire basket after a partial broker/database failure.
+    # An interrupted paper run requires manual reconciliation before rerunning.
+    for name, provider in [("gemini", Gemini), ("openai", chatGPT)]:
+        symbols = parse_symbols(",".join(provider.main()))
+        buy_multiple_eql_amts(symbols, 1200 / len(symbols), name)

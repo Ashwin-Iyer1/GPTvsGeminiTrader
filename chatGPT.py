@@ -1,16 +1,17 @@
-from openai import OpenAI
 import News
 import os
+from selection import parse_symbols
 
 GPTApikey = os.getenv("GPTAPIKEY")
 
-client = OpenAI(
-    api_key=GPTApikey
-)
 def get_response():
+  from openai import OpenAI
+  if not GPTApikey or not os.getenv('OPENAI_MODEL'):
+    raise ValueError('Set GPTAPIKEY and OPENAI_MODEL before explicitly running the legacy adapter')
+  client = OpenAI(api_key=GPTApikey, timeout=30, max_retries=0)
   global completion_content
   response = client.chat.completions.create(
-    model="gpt-3.5-turbo",
+    model=os.environ['OPENAI_MODEL'],
     messages=[
       {
         "role": "system",
@@ -36,16 +37,7 @@ def get_response():
   return completion_content
 
 def strip_text(text):
-  text = text.replace('[', '')
-  text = text.replace(']', '')
-  text = text.replace("'", '')
-  text = text.replace('"', '')
-  text = text.replace(",", '')
-  text = text.replace('\n', ' ')
-  text = text.replace('-', '')
-  text = text.upper()
-  stocks = text.split(' ')
-  return stocks
+  return parse_symbols(text)
 
 
 def main():

@@ -1,37 +1,20 @@
-import script
-import Gemini
-import chatGPT
+"""Explicit legacy manual run. Importing this module is inert."""
+def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('platform', choices=['gemini', 'openai'])
+    parser.add_argument('--paper-orders', action='store_true')
+    args = parser.parse_args()
+    if not args.paper_orders:
+        parser.error('The manual broker path requires --paper-orders. Use studio/ for offline scenarios.')
+    import script
+    import Gemini
+    import chatGPT
+    provider = Gemini if args.platform == 'gemini' else chatGPT
+    symbols = provider.main()
+    # One attempt: do not duplicate orders after a partially successful basket.
+    script.buy_multiple_eql_amts(symbols, 3000 / len(symbols), args.platform)
 
 
-def Gemini():
-    i = 0
-    while i < 10:
-        try:
-            Gemini_content = Gemini.main()
-            print(Gemini_content)
-            numstocks = len(Gemini_content)
-            buys = script.buy_multiple_eql_amts(Gemini_content, 3000/numstocks, 'gemini')
-            if buys:
-                break
-        except Exception as e:
-            print(f"Gemini Error occurred: {e}")
-        i += 1
-def GPT():
-    i = 0
-    while i < 10:
-        try:
-            OpenAI_content = chatGPT.main()
-            print(OpenAI_content)
-            numstocks = len(OpenAI_content)
-            buys = script.buy_multiple_eql_amts(OpenAI_content, 3000/numstocks, 'openai')
-            if buys:
-                break
-        except Exception as e:
-            print(f"OpenAI Error occurred: {e}")
-        i += 1
-
-chosenplatform = input("Enter the platform you want to use: ")
-if chosenplatform == 'gemini':
-    Gemini()
-elif chosenplatform == 'openai':
-    GPT()
+if __name__ == '__main__':
+    main()
