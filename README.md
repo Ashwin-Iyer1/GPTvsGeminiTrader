@@ -8,8 +8,6 @@ position attribution before connecting a provider or broker.
 hand-authored selections demonstrate the software. They are not actual GPT or
 Gemini responses, investment returns, or evidence that one model outperforms.
 
-![Comparison studio](docs/comparison-studio.png)
-
 ## Run the studio
 
 ```sh
